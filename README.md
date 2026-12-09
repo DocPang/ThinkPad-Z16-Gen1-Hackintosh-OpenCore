@@ -1,70 +1,73 @@
-# ThinkPad Z16 Gen 1 — macOS Tahoe 26.7.3 Hackintosh
+# ThinkPad Z16 Gen 1 — macOS Tahoe 26.7.3 黑苹果完整方案
 
-**Dual GPU (Radeon 680M 4K OLED + RX 6500M Metal 3) · Native WCN6855 Wi-Fi/BT · Scratch-Built AMD ACP 6.0 Mic · 100% Sealed `/System`**
+**简体中文** | [English](README.en.md)
 
-- **macOS**: Tahoe 26.7.3 (Build `25G342`) · **Bootloader**: OpenCore 1.0.8 · **Platform**: AMD Ryzen 6000 (Rembrandt)
-- **Quick Links**: [人类从零入门指南 (`INSTALL_GUIDE.md`)](INSTALL_GUIDE.md) · [AI 助手操作手册 (`AI_GUIDE.md`)](AI_GUIDE.md) · [许可证与上游致谢 (`NOTICE.md`)](NOTICE.md)
+**双显卡（Radeon 680M 4K OLED + RX 6500M Metal 3）· 原生 WCN6855 Wi-Fi/蓝牙 · 自研 AMD ACP 6.0 麦克风 · 100% 保持 `/System` 签名封存**
 
-> **Security Notice**: `EFI/OC/config.plist` in this repository has sanitized placeholder SMBIOS values (`MacBookPro16,2`). Before booting or signing into iCloud, generate your own `MLB`, `SystemSerialNumber`, `SystemUUID`, and `ROM` under `PlatformInfo -> Generic` using [GenSMBIOS](https://github.com/corpnewt/GenSMBIOS), then verify with `ocvalidate`.
+- **系统版本**：macOS Tahoe 26.7.3 (Build `25G342`) · **引导程序**：OpenCore 1.0.8 · **平台**：AMD Ryzen 6000 (Rembrandt)
+- **核心文档**：[人类从零入门指南 (`INSTALL_GUIDE.md`)](INSTALL_GUIDE.md) · [AI 助手操作手册 (`AI_GUIDE.md`)](AI_GUIDE.md) · [许可证与上游致谢 (`NOTICE.md`)](NOTICE.md)
 
-> **AI-Assisted Setup Recommended**: Hand [`AI_GUIDE.md`](AI_GUIDE.md) directly to Claude, Gemini, Codex, or Cursor over SSH so it follows all hardware guardrails and avoids proven dead ends.
+> **安全提示**：本仓库中的 `EFI/OC/config.plist` 已脱敏，填入的是 `MacBookPro16,2` 占位三码。启动或登录 Apple ID / iCloud 之前，请务必使用 [GenSMBIOS](https://github.com/corpnewt/GenSMBIOS) 重新生成专属的 `MLB`、`SystemSerialNumber`、`SystemUUID` 与 `ROM`（位于 `PlatformInfo -> Generic`），并用 `ocvalidate` 校验通过。
+
+> **强烈推荐 AI 辅助排障**：开启远程登录（SSH）后，直接把 [`AI_GUIDE.md`](AI_GUIDE.md) 交给 Claude、Gemini、Codex 或 Cursor，即可让 AI 严格遵守硬件红线并避开已验证的死胡同。
 
 ---
 
-## Hardware Status Matrix
+## 硬件适配状态总览
 
-Developed and validated on **Lenovo ThinkPad Z16 Gen 1 (`21D4FVT001`)** running **macOS Tahoe 26.7.3 (Build `25G342`)** with **OpenCore 1.0.8** (compatible with retail Z16 Gen 1 models — see [Hardware Variant Compatibility](#hardware-variant-compatibility)).
+本方案在 **Lenovo ThinkPad Z16 Gen 1 (`21D4FVT001`)** 上开发并实测通过，运行 **macOS Tahoe 26.7.3 (Build `25G342`)** + **OpenCore 1.0.8**，同时兼容市售正式版 Z16 Gen 1 各配置（详见 [不同硬件配置适配说明](#不同硬件配置适配说明)）。
 
-| Component | Hardware / PCI / ACPI ID | Status | Driver / Solution |
+| 模块 | 硬件 / PCI / ACPI ID | 状态 | 驱动与实现方案 |
 | --- | --- | :---: | --- |
-| **CPU** | AMD Eng Sample `100-000000544-40_Y` (Zen 3+ Rembrandt 8C/16T; retail equiv: Ryzen 7 PRO 6850H) | ✅ | `AMDRyzenCPUPowerManagement` (`-amdcppcactive`) + `ForgedInvariant` + `SSDT-PLUG-ALT.aml` |
-| **iGPU (Primary Display)** | AMD Radeon 680M (`1002:1681`, RDNA2 12 CU) | ✅ | `RembrandtGPU-opt8.kext` + `RBAMDFramebuffer.kext` (v0.1.2): Metal 3, 4K HiDPI (`3840×2400` / UI `1920×1200` @ 60 Hz), 4096 MB GART, SMU13 400–2200 MHz + GFXOFF |
-| **dGPU (Compute / Render)** | AMD Radeon RX 6500M (`1002:743f`, Navi 24, 4 GB GDDR6) | ✅ | **`Navi24GPU-v0150.kext`** *(from scratch)*: headless Metal 3 compute/render accelerator (FCP, Resolve, Blender, Metal ML) |
-| **4K OLED Brightness** | 16" 4K OLED (`LEN4146`, 11-bit eDP AUX) | ✅ | `RBAMDFramebuffer.kext` (v0.1.2): native VESA eDP 1.4b AUX DPCD (`0x720..0x727`) auto-probing exact 11-bit (`0..2047`) linear brightness |
-| **Wi-Fi 6** | Qualcomm FastConnect 6900 / WCN6855 (`17cb:1103`) | ✅ | `QwzWifi-qwx19b.kext` + `QwzAirport-fix4.kext` (v0.3.18): native 802.11ax Wi-Fi with driver-level boot auto-on (`-qwzon`) |
-| **Bluetooth** | Qualcomm WCN6855 2.1 (`10ab:9309`, ROM `0x00130201`) | ✅ | **`QcaBluetoothFirmware.kext`** *(from scratch)* + `BlueToolFixup-v3.kext` (LE Random Address `STATUS 718` fix) |
-| **Speakers & 3.5mm Jack** | Realtek ALC287 + 4× Cirrus Logic CS35L41 (`CSC3551`) | ✅ | `AppleALC` (`alcid=11`) + `SimpleHDA.kext` + `CirrusAudioFixup-warm4.kext` (I2C reset retry) |
-| **Internal Microphone** | AMD ACP 6.0 PDM DMIC (`1022:15e2 rev 0x60`) | ✅ | **`AmdAcpDmic.kext` (v0.1.1)** *(from scratch, in `/Library/Extensions`)*: native `IOAudioDevice` capturing live PDM audio |
-| **Touchpad & TrackPoint** | ELAN ForcePad (`ELAN06A1`) + PS/2 TrackPoint (`LEN030D`) | ✅ | `VoodooI2C` (native GPIO IRQ on `TPD0`) + `VoodooI2CHID-elan-fast-v5.kext` + `VoodooPS2Controller` |
-| **Touchscreen** | Wacom I2C (`WACF2200`, `TPNL`) | ⚠️ | Working via `VoodooI2CHID-elan-fast-v5.kext` (polling mode; idle `I2CB` IRQ tuning ongoing) |
-| **Webcam** | SunplusIT RGB (`04F2:B768`) | ✅ | Native UVC via `USBToolBox` + `UTBDefault` + `SSDT-USB-RHUB.aml` *(IR camera unsupported)* |
-| **Battery & EC Sensors** | ThinkPad 16-bit EC (`EC0`) | ✅ | `VirtualSMC` + `ECEnabler` + `SMCBatteryManager` + `SMCProcessorAMD` + `ReYogaSMC` (v2.2.1) + `SSDT-ThinkPad.aml` |
-| **Boot Power & Thermal** | AMD Rembrandt MP1 SMU + ThinkPad EC Fan | ✅ | **`Z16BootCap.efi`** + **`Z16BootUnlock.kext`** (35W / 80°C boot cap -> 45s auto-unlock) + `SSDT-FAN-LVL5.aml` |
-| **USB-C / USB 3.2 & PD** | 5× AMD xHCI (`XHC0..XHC4`) | ✅ | USB 3.2 data & USB-PD charging work on all ports |
-| **External Displays / USB4** | USB-C DP Alt Mode / HDMI Dock / `NHI0..1` | ❌ | Hardware `HPD4` detected, but `RBAMDFramebuffer` drives internal eDP Pipe 0 only (use DisplayLink dock for 4K60 external display) |
-| **Fingerprint / AirDrop** | Goodix (`27C6:658C`) / AWDL | ❌ | Unsupported on macOS |
+| **处理器 (CPU)** | AMD Eng Sample `100-000000544-40_Y`（Zen 3+ Rembrandt 8核16线程，对应市售 Ryzen 7 PRO 6850H） | ✅ | `AMDRyzenCPUPowerManagement` (`-amdcppcactive`) + `ForgedInvariant` + `SSDT-PLUG-ALT.aml` |
+| **核显 (主显示)** | AMD Radeon 680M (`1002:1681`, RDNA2 12 CU) | ✅ | `RembrandtGPU-opt8.kext` + `RBAMDFramebuffer.kext` (v0.1.2)：Metal 3、4K HiDPI（`3840×2400` / 逻辑 `1920×1200` @ 60 Hz）、4096 MB GART、SMU13 400–2200 MHz 动态调频 + GFXOFF |
+| **独显 (计算/渲染)** | AMD Radeon RX 6500M (`1002:743f`, Navi 24, 4 GB GDDR6) | ✅ | **`Navi24GPU-v0150.kext`** *(从零自研)*：无头 Metal 3 计算与渲染加速卡（支持 FCP、DaVinci Resolve、Blender、Metal ML） |
+| **4K OLED 亮度调节** | 16" 4K OLED (`LEN4146`, 11-bit eDP AUX) | ✅ | `RBAMDFramebuffer.kext` (v0.1.2)：原生 VESA eDP 1.4b AUX DPCD (`0x720..0x727`) 自动探测精确 11-bit (`0..2047`) 线性亮度 |
+| **Wi-Fi 6** | Qualcomm FastConnect 6900 / WCN6855 (`17cb:1103`) | ✅ | `QwzWifi-qwx19b.kext` + `QwzAirport-fix4.kext` (v0.3.18)：原生 802.11ax Wi-Fi，驱动级开机自动开启 (`-qwzon`) |
+| **蓝牙** | Qualcomm WCN6855 2.1 (`10ab:9309`, ROM `0x00130201`) | ✅ | **`QcaBluetoothFirmware.kext`** *(从零自研)* + `BlueToolFixup-v3.kext`（修复 BLE 随机地址 `STATUS 718`） |
+| **四扬声器与 3.5mm** | Realtek ALC287 + 4× Cirrus Logic CS35L41 (`CSC3551`) | ✅ | `AppleALC` (`alcid=11`) + `SimpleHDA.kext` + `CirrusAudioFixup-warm4.kext`（I2C 功放复位重试） |
+| **内置麦克风** | AMD ACP 6.0 PDM DMIC (`1022:15e2 rev 0x60`) | ✅ | **`AmdAcpDmic.kext` (v0.1.1)** *(从零自研，安装于 `/Library/Extensions`)*：原生 `IOAudioDevice` 实时采集 PDM 音频 |
+| **触控板与小红点** | ELAN ForcePad (`ELAN06A1`) + PS/2 TrackPoint (`LEN030D`) | ✅ | `VoodooI2C`（`TPD0` 原生 GPIO 中断）+ `VoodooI2CHID-elan-fast-v5.kext` + `VoodooPS2Controller` |
+| **触控屏** | Wacom I2C (`WACF2200`, `TPNL`) | ⚠️ | 通过 `VoodooI2CHID-elan-fast-v5.kext` 可用（轮询模式；`I2CB` 空闲中断持续调优中） |
+| **摄像头** | SunplusIT RGB (`04F2:B768`) | ✅ | 原生 UVC 免驱（`USBToolBox` + `UTBDefault` + `SSDT-USB-RHUB.aml`，*红外人脸识别不支持*） |
+| **电池与 EC 传感器** | ThinkPad 16-bit EC (`EC0`) | ✅ | `VirtualSMC` + `ECEnabler` + `SMCBatteryManager` + `SMCProcessorAMD` + `ReYogaSMC` (v2.2.1) + `SSDT-ThinkPad.aml` |
+| **开机功耗与温控** | AMD Rembrandt MP1 SMU + ThinkPad EC 风扇 | ✅ | **`Z16BootCap.efi`** + **`Z16BootUnlock.kext`**（开机锁定 35W / 80°C -> 进系统 45 秒后自动解锁）+ `SSDT-FAN-LVL5.aml` |
+| **USB-C / USB 3.2 与 PD** | 5× AMD xHCI (`XHC0..XHC4`) | ✅ | 全接口 USB 3.2 数据传输与 USB-PD 充电正常 |
+| **外接显示器 / USB4** | USB-C DP Alt Mode / HDMI 拓展坞 / `NHI0..1` | ❌ | 硬件可检测 `HPD4`，但 `RBAMDFramebuffer` 目前仅驱动内置 eDP Pipe 0（如需 4K60 外接屏可使用 DisplayLink 拓展坞） |
+| **指纹 / AirDrop** | Goodix (`27C6:658C`) / AWDL | ❌ | macOS 暂不支持 |
 
 ---
 
-## Engineering Highlights
+## 核心工程亮点
 
-1. **Dual-GPU Bringup (`Radeon 680M` + `RX 6500M`)**
-   - **680M iGPU**: Built on [FranciumOS-org/Radeonized](https://github.com/FranciumOS-org/Radeonized) with native VESA eDP 1.4b AUX DPCD 11-bit (`0..2047`) linear OLED brightness, `-rbgpuwarmreset` early SMU13 Mode2 recovery, `opt8` lock-free `free()` hotpath, 4096 MB GART working set, and SMU13 dynamic frequency + `GFXOFF` power gating.
-   - **RX 6500M dGPU (`Navi24GPU-v0150.kext`)**: Written from scratch to bring up the headless MUXless Navi 24 (Beige Goby) as a Metal 3 compute/render card via Lilu hooks on `AMDRadeonX6810HWLibs` & `AMDRadeonX6000` (single-SDMA remap, Navi 24 PSP/SMU/PPTable adaptation, SMU Mode 1 Reset warm-reboot recovery, and VMPT fence deadlock fix).
-2. **Scratch-Built AMD ACP 6.0 Internal Microphone (`AmdAcpDmic.kext v0.1.1`)**
-   - Native `IOAudioDevice` / `IOAudioEngine` for AMD Yellow Carp / Rembrandt ACP 6.0 (`1022:15e2 rev 0x60`) PDM DMIC, installed in `/Library/Extensions` with zero changes to `/System`.
-3. **Native Qualcomm WCN6855 Wi-Fi & Bluetooth**
-   - Ported [f0xeri/qwz-macos](https://github.com/f0xeri/qwz-macos) from WCN7850 to **WCN6855 (`17cb:1103`)** with `qwx19b` join/MAC state fixes and `fix4` driver-level boot auto-on Wi-Fi (`-qwzon`).
-   - Paired with scratch-built `QcaBluetoothFirmware.kext` (USB DFU loader) and patched `BlueToolFixup-v3.kext` (injects Static Random Address `0x2005` before BLE scan to fix `STATUS 718`).
-4. **Four-Speaker Audio on macOS Tahoe 26+**
-   - Combines `AppleALC` (`alcid=11`), [laobamac/SimpleHDA](https://github.com/laobamac/SimpleHDA) (restores native AppleHDA stack without touching `/System`), and customized `CirrusAudioFixup-warm4.kext` (I2C amp reset retry + `CirrusReinit`).
-5. **Pure-EFI Boot Thermal Protection (`Z16BootCap.efi` + `Z16BootUnlock.kext`)**
-   - Prevents 55W / 96–100°C verbose-boot thermal spikes by clamping AMD Rembrandt MP1 SMU to **35W / 80°C** inside OpenCore before kernel handoff, then automatically unlocking to **45W / 54W / 95°C** 45 seconds into macOS.
+1. **双显卡协同点亮（`Radeon 680M` + `RX 6500M`）**
+   - **680M 核显**：基于 [FranciumOS-org/Radeonized](https://github.com/FranciumOS-org/Radeonized) 深度定制，实现原生 VESA eDP 1.4b AUX DPCD 11-bit (`0..2047`) 线性 OLED 亮度调节、`-rbgpuwarmreset` 热重启早期 SMU13 Mode2 复位、`opt8` 无锁 `free()` 热路径、4096 MB GART 工作集以及 SMU13 动态调频 + `GFXOFF` 门控。
+   - **RX 6500M 独显（`Navi24GPU-v0150.kext`）**：从零编写，通过 Lilu Hook `AMDRadeonX6810HWLibs` 与 `AMDRadeonX6000`（单 SDMA 队列重映射、Navi 24 PSP/SMU/PPTable 适配、SMU Mode 1 Reset 热重启恢复、VMPT Fence 死锁修复），将无头 MUXless Navi 24（Beige Goby）成功带起为 Metal 3 计算/渲染加速卡。
+2. **从零自研 AMD ACP 6.0 内置麦克风驱动（`AmdAcpDmic.kext v0.1.1`）**
+   - 面向 AMD Yellow Carp / Rembrandt ACP 6.0 (`1022:15e2 rev 0x60`) PDM DMIC 的原生 `IOAudioDevice` / `IOAudioEngine` 驱动，安装于 `/Library/Extensions`，完全无需触碰 `/System`。
+3. **原生高通 WCN6855 Wi-Fi 与蓝牙**
+   - 将 [f0xeri/qwz-macos](https://github.com/f0xeri/qwz-macos) 从 WCN7850 移植至 **WCN6855 (`17cb:1103`)**，加入 `qwx19b` 入网与 MAC 状态机修复以及 `fix4` 驱动级开机自动开启 Wi-Fi (`-qwzon`)，无需任何守护进程脚本。
+   - 配套自研 `QcaBluetoothFirmware.kext`（USB DFU 固件加载器）与魔改 `BlueToolFixup-v3.kext`（在 BLE 扫描前自动注入 Static Random Address `0x2005`，彻底解决 `STATUS 718`）。
+4. **macOS Tahoe 26+ 四扬声器音频方案**
+   - 结合 `AppleALC` (`alcid=11`)、[laobamac/SimpleHDA](https://github.com/laobamac/SimpleHDA)（不破坏 `/System` 签名恢复原生 AppleHDA 音频栈）以及定制 `CirrusAudioFixup-warm4.kext`（I2C 功放复位重试 + `CirrusReinit`）。
+5. **纯 EFI 阶段开机温控保护（`Z16BootCap.efi` + `Z16BootUnlock.kext`）**
+   - 解决 AMD 笔电跑码启动阶段满载 55W / 96–100°C 过热问题：在 OpenCore 移交内核前直接通过 Rembrandt MP1 SMU 锁定 **35W / 80°C**，进入 macOS 45 秒后自动解锁恢复 **45W / 54W / 95°C** 满血释放。
 
 ---
 
-## Repository Layout
+## 仓库目录结构
 
 ```text
 .
-├── README.md                     # Project overview, hardware matrix & upstream credits
-├── INSTALL_GUIDE.md              # Step-by-step zero-to-desktop guide (for humans)
-├── AI_GUIDE.md                   # Operating guardrails & triage playbook (for AI agents)
-├── NOTICE.md                     # Consolidated third-party licenses & legal notices
-├── QUALCOMM_FIRMWARE_NOTICE.txt  # Required Qualcomm linux-firmware redistribution notice
-├── EFI/                          # Validated OpenCore 1.0.8 EFI (sanitized config.plist)
-├── LE_Kexts/                     # Post-install /Library/Extensions kexts (RBAMDFramebuffer + AmdAcpDmic)
-└── src/                          # Source code for original & custom modules + ACPI SSDTs
+├── README.md                     # 中文项目总览、硬件状态表与上游致谢（默认主页）
+├── README.en.md                  # 英文项目总览 (English README)
+├── INSTALL_GUIDE.md              # 人类从零安装与排障指南（零基础到桌面）
+├── AI_GUIDE.md                   # AI 助手操作手册、硬件红线与排障决策树
+├── NOTICE.md                     # 第三方开源许可证与法律声明汇总
+├── QUALCOMM_FIRMWARE_NOTICE.txt  # 高通 linux-firmware 再分发法定声明
+├── EFI/                          # 已通过 ocvalidate 校验的 OpenCore 1.0.8 EFI（三码已脱敏）
+├── LE_Kexts/                     # 进系统后需安装至 /Library/Extensions 的两个驱动
+└── src/                          # 本项目原创及定制驱动源码与 ACPI SSDT
     ├── AmdAcpDmic/
     ├── Navi24GPU/
     ├── QcaBluetoothFirmware/
@@ -73,78 +76,78 @@ Developed and validated on **Lenovo ThinkPad Z16 Gen 1 (`21D4FVT001`)** running 
     └── acpi/
 ```
 
-### Quick Install Summary
-*(For full BIOS, dual-boot partitioning, Online Recovery, and SSH/AI troubleshooting instructions, read [`INSTALL_GUIDE.md`](INSTALL_GUIDE.md).)*
+### 快速安装步骤
+*（完整的 BIOS 设置、双系统分区、在线恢复制作与 SSH/AI 排障流程，请阅读 [`INSTALL_GUIDE.md`](INSTALL_GUIDE.md)。）*
 
-1. Copy `EFI/` to your FAT32 USB installer ESP and generate unique **`MacBookPro16,2`** SMBIOS values (`MLB`, `SystemSerialNumber`, `SystemUUID`, `ROM`) in `EFI/OC/config.plist`.
-2. Apply any [variant adjustments](#hardware-variant-compatibility) below and validate with `ocvalidate` (**0 issues**).
-3. Install macOS Tahoe 26.7.3 via OpenCore Online Recovery (`macrecovery.py`).
-4. Once on the desktop, install the two `/Library/Extensions/` kexts (keeps `/System` 100% sealed):
+1. 将 `EFI/` 复制到 FAT32 格式的安装 U 盘 ESP 分区，并在 `EFI/OC/config.plist` 中生成专属的 **`MacBookPro16,2`** 三码（`MLB`、`SystemSerialNumber`、`SystemUUID`、`ROM`）。
+2. 根据你的具体机型对照下方 [不同硬件配置适配说明](#不同硬件配置适配说明) 微调配置，并用 `ocvalidate` 验证（要求 **0 issues**）。
+3. 使用 OpenCore 在线恢复（`macrecovery.py`）安装 macOS Tahoe 26.7.3。
+4. 首次进入桌面后，将 `LE_Kexts/` 下的两个驱动安装到 `/Library/Extensions/`（全程保持 `/System` 100% 封存）：
    ```bash
    sudo cp -R LE_Kexts/RBAMDFramebuffer.kext LE_Kexts/AmdAcpDmic.kext /Library/Extensions/
    sudo chown -R root:wheel /Library/Extensions/RBAMDFramebuffer.kext /Library/Extensions/AmdAcpDmic.kext
    sudo chmod -R 755 /Library/Extensions/RBAMDFramebuffer.kext /Library/Extensions/AmdAcpDmic.kext
    sudo kmutil install --update-all --check-rebuild
    ```
-   Approve the system extensions in **System Settings -> Privacy & Security** and reboot.
+   在 **系统设置 -> 隐私与安全性** 中允许加载系统扩展并重启。
 
 ---
 
-## Hardware Variant Compatibility
+## 不同硬件配置适配说明
 
-| Variant | Compatible? | Required Adjustments |
+| 机型 / 配置变体 | 兼容性 | 必做调整 |
 | --- | :---: | --- |
-| **Retail Z16 Gen 1 (Ryzen 7 PRO 6850H / Ryzen 9 PRO 6950H, 8C/16T)** | ✅ Direct | Generate unique SMBIOS. If a retail BIOS conflicts with `Z16BootCap.efi`, disable it under `UEFI -> Drivers`. |
-| **Retail Z16 Gen 1 (Ryzen 5 PRO 6650H, 6C/12T)** | ✅ Config Edit | Change the 3 `Force cpuid_cores_per_package` kernel patches from **8 cores (`08`)** to **6 cores (`06`)**; optionally trim `SSDT-PLUG-ALT.aml` to 12 threads (`0x00..0x0B`). |
-| **16 GB RAM Models** | ✅ Tweak | Lower `rbgpuworkingsetmb=4096` -> **`rbgpuworkingsetmb=2048`** (or `1536`) in `boot-args`. |
-| **iGPU-Only (No RX 6500M)** | ✅ Simpler | Set `Navi24GPU-v0150.kext` -> `Enabled = false` in `Kernel -> Add`. |
-| **Non-Touchscreen Models** | ✅ Lower Power | Keep `VoodooI2C` & `VoodooI2CHID` enabled (needed for the ELAN ForcePad `TPD0`). |
-| **1920×1200 (FHD+) IPS Non-OLED** | ⚠️ Minor Caveat | Optionally remove `-rbgpufbhidpi`. Backlight control may differ from 4K OLED eDP AUX DPCD and requires testing. |
-| **Intel Laptops (i5/i7)** | ❌ No | Strictly AMD Ryzen 6000 (Rembrandt) only. |
-| **Other AMD Ryzen 6000 Laptops** | ⚠️ Partial Reference | Do not copy full EFI; strip ThinkPad-specific SSDTs/kexts (`SSDT-FAN-LVL5`, `SSDT-ThinkPad`, `ReYogaSMC`, `CirrusAudioFixup`, `ECEnabler`, `alcid=11`). |
+| **正式版 Z16 Gen 1（Ryzen 7 PRO 6850H / Ryzen 9 PRO 6950H，8核16线程）** | ✅ 直接适用 | 仅需生成专属三码。若个别正式版 BIOS 与 `Z16BootCap.efi` 冲突，可在 `UEFI -> Drivers` 中禁用它。 |
+| **正式版 Z16 Gen 1（Ryzen 5 PRO 6650H，6核12线程）** | ✅ 改配置可用 | 将 `Kernel -> Patch` 中的 3 条 `Force cpuid_cores_per_package` 补丁从 **8 核 (`08`)** 改为 **6 核 (`06`)**；可选将 `SSDT-PLUG-ALT.aml` 裁剪为 12 线程（`0x00..0x0B`）。 |
+| **16 GB 内存版本** | ✅ 建议微调 | 在 `boot-args` 中将 `rbgpuworkingsetmb=4096` 调低为 **`rbgpuworkingsetmb=2048`**（或 `1536`）。 |
+| **无独显版本（仅 680M 核显，无 RX 6500M）** | ✅ 更简洁 | 在 `Kernel -> Add` 中将 `Navi24GPU-v0150.kext` 设为 `Enabled = false`。 |
+| **无触控屏版本** | ✅ 功耗更低 | 保持 `VoodooI2C` 与 `VoodooI2CHID` 开启（ELAN ForcePad 触控板 `TPD0` 依赖它们）。 |
+| **1920×1200 (FHD+) IPS 非 OLED 屏** | ⚠️ 轻微差异 | 可选移除 `-rbgpufbhidpi`。背光协议可能与 4K OLED eDP AUX DPCD 存在差异，需实测。 |
+| **Intel 平台笔记本（i5 / i7）** | ❌ 不适用 | 本方案仅适用于 AMD Ryzen 6000 (Rembrandt) 平台。 |
+| **其他 AMD Ryzen 6000 笔记本** | ⚠️ 仅供参考 | 切勿整套照搬 EFI；请移除 ThinkPad 专属 SSDT 与驱动（`SSDT-FAN-LVL5`、`SSDT-ThinkPad`、`ReYogaSMC`、`CirrusAudioFixup`、`ECEnabler`、`alcid=11`）。 |
 
 ---
 
-## Module-by-Module Upstream Attribution & Custom Changes
+## 逐模块上游来源与定制改进说明
 
-### A. Deeply Modified / Ported Upstream Modules
+### A. 深度魔改 / 移植的上游模块
 
-| Module | Upstream Source & Base | Key Modifications & Adaptations for Z16 |
+| 模块 | 上游来源与基线 | 针对 Z16 的核心修改与适配 |
 | --- | --- | --- |
-| **`RembrandtGPU-opt8.kext` + `RBAMDFramebuffer.kext` (v0.1.2)** | [FranciumOS-org/Radeonized](https://github.com/FranciumOS-org/Radeonized) (commit `6e659b4`) | Native VESA eDP 1.4b AUX DPCD (`0x720..0x727`/`0x734`) 11-bit (`0..2047`) linear OLED brightness; early warm-reboot SMU13 Mode2 reset (`-rbgpuwarmreset`); `opt8` lock-free `free()` hotpath & 4096 MB GART working set; runtime SMU13 clock/GFXOFF controls; HUBP refusal guards; VCN 3.1.1 diagnostic hooks. |
-| **`QwzWifi-qwx19b.kext` + `QwzAirport-fix4.kext` (v0.3.18)** | [f0xeri/qwz-macos](https://github.com/f0xeri/qwz-macos) (GPL-2.0-only; based on [OpenBSD](https://github.com/openbsd/src) `qwz(4)`/`net80211`, [laobamac/itlwm](https://github.com/laobamac/itlwm), [OpenIntelWireless/itlwm](https://github.com/OpenIntelWireless/itlwm), [HeliPort](https://github.com/OpenIntelWireless/HeliPort), [linux-firmware](https://git.kernel.org/pub/scm/linux/kernel/git/firmware/linux-firmware.git)) | Ported from WCN7850 (`17cb:1107`) to **WCN6855 / FastConnect 6900 (`17cb:1103`)** with WCN6855 firmware; `qwx19b` serialized join/MAC state transitions; `fix4` driver-level boot auto-on Wi-Fi (`-qwzon`), zero `LaunchDaemon` required. |
-| **`BlueToolFixup-v3.kext`** | [acidanthera/BrcmPatchRAM](https://github.com/acidanthera/BrcmPatchRAM) (`BlueToolFixup` by Dhinak G, BSD-3-Clause) | Hooked `IOUSBHostDevice::deviceRequest` to inject a valid Static Random Address (`0x2005`) before `HCI_LE_Set_Scan_Parameters` (`0x200B`/`0x2041`), fixing Qualcomm WCN6855 `LE_Scan STATUS 718` on macOS Tahoe. |
-| **`CirrusAudioFixup-warm4.kext`** | [hoaug-tran/CirrusAudioFixup](https://github.com/hoaug-tran/CirrusAudioFixup) | Enabled ThinkPad Z16 Gen 1 (`0x17AA22F2`) CS35L41 production support, I2C amp hardware-reset retry (`prepareBringUpRetry`), and runtime `CirrusReinit` trigger for warm-reboot recovery. |
-| **`VoodooI2CHID-elan-fast-v5.kext` (v1.0.5)** | [hoaug-tran/VoodooI2C](https://github.com/hoaug-tran/VoodooI2C) (commit `1a1ae9a`, AMD fork of [VoodooI2C/VoodooI2C](https://github.com/VoodooI2C/VoodooI2C)) | Added `WACF2200` touchscreen profile and adaptive idle polling (`40ms`) while preserving native GPIO IRQ on `TPD0` (`ELAN06A1`). |
+| **`RembrandtGPU-opt8.kext` + `RBAMDFramebuffer.kext` (v0.1.2)** | [FranciumOS-org/Radeonized](https://github.com/FranciumOS-org/Radeonized) (commit `6e659b4`) | 原生 VESA eDP 1.4b AUX DPCD (`0x720..0x727`/`0x734`) 11-bit (`0..2047`) 线性 OLED 亮度控制；`-rbgpuwarmreset` 热重启早期 SMU13 Mode2 复位；`opt8` 无锁 `free()` 热路径与 4096 MB GART 工作集；运行时 SMU13 频率/GFXOFF 控制；HUBP 防护；VCN 3.1.1 诊断钩子。 |
+| **`QwzWifi-qwx19b.kext` + `QwzAirport-fix4.kext` (v0.3.18)** | [f0xeri/qwz-macos](https://github.com/f0xeri/qwz-macos)（GPL-2.0-only；上游涵盖 [OpenBSD](https://github.com/openbsd/src) `qwz(4)`/`net80211`、[laobamac/itlwm](https://github.com/laobamac/itlwm)、[OpenIntelWireless/itlwm](https://github.com/OpenIntelWireless/itlwm)、[HeliPort](https://github.com/OpenIntelWireless/HeliPort)、[linux-firmware](https://git.kernel.org/pub/scm/linux/kernel/git/firmware/linux-firmware.git)） | 从 WCN7850 (`17cb:1107`) 移植至 **WCN6855 / FastConnect 6900 (`17cb:1103`)** 并集成 WCN6855 固件；`qwx19b` 序列化入网与 MAC 状态机切换；`fix4` 实现驱动级开机自动开启 Wi-Fi (`-qwzon`)，零 `LaunchDaemon` 依赖。 |
+| **`BlueToolFixup-v3.kext`** | [acidanthera/BrcmPatchRAM](https://github.com/acidanthera/BrcmPatchRAM)（`BlueToolFixup`，作者 Dhinak G，BSD-3-Clause） | Hook `IOUSBHostDevice::deviceRequest`，在 `HCI_LE_Set_Scan_Parameters` (`0x200B`/`0x2041`) 之前自动注入合法 Static Random Address (`0x2005`)，修复高通 WCN6855 在 macOS Tahoe 下的 `LE_Scan STATUS 718`。 |
+| **`CirrusAudioFixup-warm4.kext`** | [hoaug-tran/CirrusAudioFixup](https://github.com/hoaug-tran/CirrusAudioFixup) | 启用 ThinkPad Z16 Gen 1 (`0x17AA22F2`) CS35L41 生产支持、I2C 功放硬件复位重试（`prepareBringUpRetry`）以及用于热重启恢复的运行时 `CirrusReinit` 触发机制。 |
+| **`VoodooI2CHID-elan-fast-v5.kext` (v1.0.5)** | [hoaug-tran/VoodooI2C](https://github.com/hoaug-tran/VoodooI2C)（commit `1a1ae9a`，[VoodooI2C/VoodooI2C](https://github.com/VoodooI2C/VoodooI2C) 的 AMD 分支） | 新增 `WACF2200` 触控屏配置与自适应空闲轮询（`40ms`），同时保留 `TPD0` (`ELAN06A1`) 原生 GPIO 中断。 |
 
-### B. Built-From-Scratch Modules (Original to This Project)
+### B. 本项目从零原创模块
 
-| Module | Function | Technical References |
+| 模块 | 功能定位 | 技术参考 |
 | --- | --- | --- |
-| **`Navi24GPU-v0150.kext`** | Headless Metal 3 compute/render driver for AMD Radeon RX 6500M (`1002:743f`, Navi 24 / Beige Goby) | [acidanthera/Lilu](https://github.com/acidanthera/Lilu) SDK, Linux `amdgpu` Navi 24 specs, `linux-firmware` (`beige_goby_*.bin`) |
-| **`AmdAcpDmic.kext` (v0.1.1)** | Native `IOAudioDevice` / `IOAudioEngine` for AMD ACP 6.0 PDM internal microphone (`1022:15e2 rev 0x60`) | Linux kernel `sound/soc/amd/yc/` register definitions |
-| **`QcaBluetoothFirmware.kext`** | USB DFU rampatch + NVM firmware uploader for Qualcomm WCN6855 2.1 (`10ab:9309`, ROM `0x00130201`) | Linux `drivers/bluetooth/btusb.c` QCA DFU protocol, `linux-firmware` (`qca/`) |
-| **`Z16BootCap.efi` + `Z16BootUnlock.kext`** | Boot-time 35W / 80°C AMD Rembrandt MP1 SMU cap + 45s post-boot auto-unlock & runtime SMU control | [FlyGoat/RyzenAdj](https://github.com/FlyGoat/RyzenAdj) (Rembrandt MP1 SMU mailbox) |
-| **Custom ACPI SSDTs** | `SSDT-PLUG-ALT`, `SSDT-EC`, `SSDT-USBX`, `SSDT-USB-RHUB`, `SSDT-FAN-LVL5`, `SSDT-ThinkPad` | Native ThinkPad Z16 Gen 1 ACPI DSDT/SSDT dumps |
+| **`Navi24GPU-v0150.kext`** | AMD Radeon RX 6500M (`1002:743f`, Navi 24 / Beige Goby) 无头 Metal 3 计算与渲染驱动 | [acidanthera/Lilu](https://github.com/acidanthera/Lilu) SDK、Linux `amdgpu` Navi 24 规范、`linux-firmware` (`beige_goby_*.bin`) |
+| **`AmdAcpDmic.kext` (v0.1.1)** | AMD ACP 6.0 PDM 内置麦克风 (`1022:15e2 rev 0x60`) 原生 `IOAudioDevice` / `IOAudioEngine` 驱动 | Linux 内核 `sound/soc/amd/yc/` 寄存器定义 |
+| **`QcaBluetoothFirmware.kext`** | 高通 WCN6855 2.1 (`10ab:9309`, ROM `0x00130201`) USB DFU rampatch + NVM 固件上传驱动 | Linux `drivers/bluetooth/btusb.c` QCA DFU 协议、`linux-firmware` (`qca/`) |
+| **`Z16BootCap.efi` + `Z16BootUnlock.kext`** | 开机阶段 35W / 80°C AMD Rembrandt MP1 SMU 功耗限制 + 进系统 45 秒后自动解锁与运行时 SMU 控制 | [FlyGoat/RyzenAdj](https://github.com/FlyGoat/RyzenAdj)（Rembrandt MP1 SMU mailbox） |
+| **定制 ACPI SSDT** | `SSDT-PLUG-ALT`、`SSDT-EC`、`SSDT-USBX`、`SSDT-USB-RHUB`、`SSDT-FAN-LVL5`、`SSDT-ThinkPad` | ThinkPad Z16 Gen 1 原生 ACPI DSDT/SSDT 提取 |
 
-### C. Unmodified Upstream Components
+### C. 原样使用的上游组件
 
-- **[Acidanthera](https://github.com/acidanthera)**: [OpenCorePkg](https://github.com/acidanthera/OpenCorePkg) (1.0.8), [Lilu](https://github.com/acidanthera/Lilu), [VirtualSMC](https://github.com/acidanthera/VirtualSMC) (`VirtualSMC`, `SMCBatteryManager`), [AppleALC](https://github.com/acidanthera/AppleALC), [NVMeFix](https://github.com/acidanthera/NVMeFix), [RestrictEvents](https://github.com/acidanthera/RestrictEvents), [VoodooPS2](https://github.com/acidanthera/VoodooPS2), [VoodooInput](https://github.com/acidanthera/VoodooInput)
-- **[AMD-OSX/AMD_Vanilla](https://github.com/AMD-OSX/AMD_Vanilla)** · **[trulyspinach/SMCAMDProcessor](https://github.com/trulyspinach/SMCAMDProcessor)** (`AMDRyzenCPUPowerManagement`, `SMCProcessorAMD`) · **[ChefKissInc/ForgedInvariant](https://github.com/ChefKissInc/ForgedInvariant)** ([git.chefkiss.dev/AppleHax/ForgedInvariant](https://git.chefkiss.dev/AppleHax/ForgedInvariant))
-- **[hoaug-tran/ReYogaSMC](https://github.com/hoaug-tran/ReYogaSMC)** (fork of [zhen-zen/YogaSMC](https://github.com/zhen-zen/YogaSMC)) · **[hoaug-tran/VoodooI2C](https://github.com/hoaug-tran/VoodooI2C)** & **[VoodooI2C/VoodooGPIO](https://github.com/VoodooI2C/VoodooGPIO)**
-- **[1Revenger1/ECEnabler](https://github.com/1Revenger1/ECEnabler)** · **[laobamac/SimpleHDA](https://github.com/laobamac/SimpleHDA)** · **[USBToolBox](https://github.com/USBToolBox/tool)** · **AppleMCEReporterDisabler** (XLNC / Dortania)
+- **[Acidanthera](https://github.com/acidanthera)**：[OpenCorePkg](https://github.com/acidanthera/OpenCorePkg) (1.0.8)、[Lilu](https://github.com/acidanthera/Lilu)、[VirtualSMC](https://github.com/acidanthera/VirtualSMC)（`VirtualSMC`、`SMCBatteryManager`）、[AppleALC](https://github.com/acidanthera/AppleALC)、[NVMeFix](https://github.com/acidanthera/NVMeFix)、[RestrictEvents](https://github.com/acidanthera/RestrictEvents)、[VoodooPS2](https://github.com/acidanthera/VoodooPS2)、[VoodooInput](https://github.com/acidanthera/VoodooInput)
+- **[AMD-OSX/AMD_Vanilla](https://github.com/AMD-OSX/AMD_Vanilla)** · **[trulyspinach/SMCAMDProcessor](https://github.com/trulyspinach/SMCAMDProcessor)**（`AMDRyzenCPUPowerManagement`、`SMCProcessorAMD`）· **[ChefKissInc/ForgedInvariant](https://github.com/ChefKissInc/ForgedInvariant)**（[git.chefkiss.dev/AppleHax/ForgedInvariant](https://git.chefkiss.dev/AppleHax/ForgedInvariant)）
+- **[hoaug-tran/ReYogaSMC](https://github.com/hoaug-tran/ReYogaSMC)**（基于 [zhen-zen/YogaSMC](https://github.com/zhen-zen/YogaSMC)）· **[hoaug-tran/VoodooI2C](https://github.com/hoaug-tran/VoodooI2C)** 与 **[VoodooI2C/VoodooGPIO](https://github.com/VoodooI2C/VoodooGPIO)**
+- **[1Revenger1/ECEnabler](https://github.com/1Revenger1/ECEnabler)** · **[laobamac/SimpleHDA](https://github.com/laobamac/SimpleHDA)** · **[USBToolBox](https://github.com/USBToolBox/tool)** · **AppleMCEReporterDisabler**（XLNC / Dortania）
 
 ---
 
-## Required Third-Party Notices
+## 必须保留的第三方开源声明
 
-Full license details are in [`NOTICE.md`](NOTICE.md) and [`QUALCOMM_FIRMWARE_NOTICE.txt`](QUALCOMM_FIRMWARE_NOTICE.txt):
+完整许可证文本见 [`NOTICE.md`](NOTICE.md) 与 [`QUALCOMM_FIRMWARE_NOTICE.txt`](QUALCOMM_FIRMWARE_NOTICE.txt)：
 
-- **QwzWifi / OpenBSD BSD-4-Clause Acknowledgements**:
+- **QwzWifi / OpenBSD BSD-4-Clause 致谢声明**：
   - *This product includes software developed by Jonathan Stone and Jason R. Thorpe for the NetBSD Project.*
   - *This product includes software developed by Charles Hannum.*
-- **Firmware Redistribution**: Embedded Qualcomm (`WCN6855` Wi-Fi/BT) and AMD (`beige_goby_*`) firmware blobs originate from [linux-firmware](https://git.kernel.org/pub/scm/linux/kernel/git/firmware/linux-firmware.git) and remain subject to their respective upstream redistribution licenses.
+- **固件再分发声明**：内置的高通（`WCN6855` Wi-Fi/BT）与 AMD（`beige_goby_*`）固件均来源于 [linux-firmware](https://git.kernel.org/pub/scm/linux/kernel/git/firmware/linux-firmware.git)，受各自上游再分发许可条款约束。
 
-## Supported Hardware IDs & Keywords
+## 支持硬件 ID 与检索关键词
 
 `ThinkPad Z16 Gen 1 Hackintosh` · `ThinkPad Z16 黑苹果` · `macOS Tahoe 26` · `OpenCore 1.0.8` · `AMD Ryzen 6000 Rembrandt` · `Ryzen 7 PRO 6850H` · `Ryzen 9 PRO 6950H` · `Ryzen 5 PRO 6650H` · `Radeon 680M (1002:1681)` · `RX 6500M / Navi 24 / Beige Goby (1002:743f)` · `Qualcomm FastConnect 6900 / WCN6855 (17cb:1103, 10ab:9309)` · `AMD ACP 6.0 PDM DMIC (1022:15e2)` · `Cirrus Logic CS35L41 (CSC3551, 17AA:22F2)` · `Realtek ALC287` · `ELAN06A1` · `WACF2200` · `4K OLED eDP AUX DPCD 11-bit Brightness`
