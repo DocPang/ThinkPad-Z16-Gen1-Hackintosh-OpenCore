@@ -855,7 +855,7 @@
 				<key>Comment</key>
 				<string>Auto-unlock Z16 45W/54W/95C power limits 45s after macOS boot</string>
 				<key>Enabled</key>
-				<true/>
+				<false/>
 				<key>ExecutablePath</key>
 				<string>Contents/MacOS/Z16BootUnlock</string>
 				<key>MaxKernel</key>
@@ -2743,7 +2743,7 @@
 				<key>Comment</key>
 				<string>ThinkPad Z16 AMD Rembrandt 35W / 80C boot power cap</string>
 				<key>Enabled</key>
-				<true/>
+				<false/>
 				<key>HideVerbose</key>
 				<false/>
 				<key>LoadEarly</key>
